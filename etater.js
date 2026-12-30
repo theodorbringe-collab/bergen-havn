@@ -1,0 +1,29 @@
+// Politi, brann og ambulanse som venter på kaien i redningsoppdraget.
+import * as T from './three.module.min.js';
+import { dist, night } from './world.js';
+import * as N from './nav.js';
+import { vehicle } from './ferge.js';
+const root = new T.Group(); let world = null; root.visible = false; const cars = [], lamps = [];
+const glowT = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(.25, 'rgba(255,255,255,.5)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
+export function init(scene) {
+  world = scene; scene.add(root); const sign = (g, txt, c, x, y, z, w) => { const k = document.createElement('canvas'); k.width = 256; k.height = 48; const q = k.getContext('2d'); q.font = '800 44px Barlow,Arial,sans-serif'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = c; q.fillText(txt, 128, 26, 250); const t = new T.CanvasTexture(k); t.colorSpace = T.SRGBColorSpace; const m = new T.MeshStandardMaterial({ map: t, transparent: true, roughness: .5 }); for (const s of [-1, 1]) { const p = new T.Mesh(new T.PlaneGeometry(w, w * .1875), m); p.position.set(s * x, y, z); p.rotation.y = s * Math.PI / 2; g.add(p); } };
+  const mat = c => new T.MeshStandardMaterial({ color: c, vertexColors: true, roughness: .4 }), flat = {}, box = (g, x, y, z, w, h, d, c) => { const m = new T.Mesh(new T.BoxGeometry(w, h, d), flat[c] ||= new T.MeshStandardMaterial({ color: c, roughness: .5 })); m.position.set(x, y + h / 2, z); g.add(m); };
+  // type, farge, takhøyde, striper [y, høyde, farge, z, lengde, bredde], lampenes z
+  for (const [t, col, top, S, lz] of [[2, '#f4f6f6', 2.05, [[.78, .2, '#1d3f94', 0, 4.9, 2.04], [.62, .1, '#e0701c', 0, 4.9, 2.04]], -1], [2, '#f3d51e', 2.05, [[.7, .22, '#1f8a43', 0, 4.9, 2.04]], -1], [3, '#c9201a', 3.5, [[1.7, .22, '#f4f1e6', 1.35, 7.64, 2.6], [1.3, .1, '#f0d21c', 1.35, 7.64, 2.6]], -3.6]]) {
+    const g = new T.Group(), b = new T.Mesh(vehicle(t), mat(col)); b.castShadow = true; g.add(b); for (const [y, h, c, z, l, w] of S) box(g, 0, y, z, w, h, l, c); box(g, 0, top, lz, 1.5, .14, .34, '#1c4fd0'); for (const s of [-1, 1]) { const q = new T.Sprite(new T.SpriteMaterial({ map: glowT, color: '#2f6bff', blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false })); q.position.set(s * .55, top + .15, lz); g.add(q); lamps.push([q, s, cars.length]); } sign(g, ...[['POLITI', '#ffffff', .905, 1.55, .72, 2.4], ['AMBULANSE', '#ffffff', .905, 1.55, .72, 2.6], ['BRANN', '#ffffff', 1.31, 2.75, 1.35, 4.6]][cars.length]); cars.push(g); root.add(g);
+  }
+}
+function busy(b, y) { // ruter på 1 meter med hus eller skrånende terreng rundt båtplassen
+  const R = 48, n = R * 2, G = new Uint8Array(n * n), put = (x, z) => { const i = Math.floor(x - b.x + R), j = Math.floor(z - b.z + R); if (i >= 0 && j >= 0 && i < n && j < n) G[j * n + i] = 1; };
+  world.traverseVisible(o => { const p = o.isMesh && !o.isInstancedMesh && !o.material.isShaderMaterial && o.geometry.attributes.position; if (!p) return; const e = o.matrixWorld.elements; if (e[12] || e[14] || e[0] !== 1) return; const a = p.array, ix = o.geometry.index?.array, N_ = ix ? ix.length : p.count;
+    for (let i = 0; i < N_; i += 3) { const A = (ix ? ix[i] : i) * 3; if (Math.abs(a[A] - b.x) > R + 40 || Math.abs(a[A + 2] - b.z) > R + 40) continue; const B = (ix ? ix[i + 1] : i + 1) * 3, C = (ix ? ix[i + 2] : i + 2) * 3; if (Math.max(a[A + 1], a[B + 1], a[C + 1]) < y + .7) continue; const L = Math.max(Math.hypot(a[A] - a[B], a[A + 2] - a[B + 2]), Math.hypot(a[A] - a[C], a[A + 2] - a[C + 2]), Math.hypot(a[B] - a[C], a[B + 2] - a[C + 2])), k = Math.min(90, Math.ceil(L / .7) + 1); for (let u = 0; u <= k; u++) for (let v = 0; v <= k - u; v++) { const f = u / k, g = v / k, h = 1 - f - g; if (a[A + 1] * h + a[B + 1] * f + a[C + 1] * g > y + .5) put(a[A] * h + a[B] * f + a[C] * g, a[A + 2] * h + a[B + 2] * f + a[C + 2] * g); } } });
+  return (x, z) => { const i = Math.floor(x - b.x + R), j = Math.floor(z - b.z + R); return i < 0 || j < 0 || i >= n || j >= n || G[j * n + i]; };
+}
+export function show(b, y) { // ved siden av båtplassen, på den siden der det er land
+  root.visible = !!b; if (!b) return; const land = k => { let s = 0; for (const z of [-10, 0, 10]) s += dist(...N.toWorld(b.x, b.z, b.psi, k * (b.B / 2 + 8), z)); return s; }, k = land(1) < land(-1) ? 1 : -1, used = [], hus = busy(b, y); // bilene står på åpen plass, ikke i hus
+  const W = [[2.5, 6], [2.5, 6], [3, 11]]; cars.forEach((g, i) => { let best = null; for (let x = b.B / 2 + 4; x < b.B / 2 + 34; x += 1.5) for (let z = -32; z <= 32; z += 2) { const p = N.toWorld(b.x, b.z, b.psi, k * x, z), h = W[i][1] / 2; if (![[-1.6, -h], [1.6, -h], [-1.6, h], [1.6, h]].every(q => dist(...N.toWorld(p[0], p[1], b.psi, q[0], q[1])) < -1.5) || hus(...p) || [-2.2, 0, 2.2].some(q => { for (let r = -h - .6; r <= h + .6; r += .9) if (hus(...N.toWorld(p[0], p[1], b.psi, q, r))) return true; return false; }) || used.some(u => Math.abs(u[0] - x) < 4 && Math.abs(u[1] - z) < u[2] + h + 1.5)) continue; const c = x * 1.6 + Math.abs(z - [-9, 0, 11][i]); if (!best || c < best.c) best = { c, p, x, z, h }; }
+    g.visible = !!best; if (best) { used.push([best.x, best.z, best.h]); g.position.set(best.p[0], y, best.p[1]); g.rotation.y = -b.psi + (i === 1 ? Math.PI : 0); } });
+}
+const P = new T.Vector3();
+export function tick(cam) { if (!root.visible) return; const t = performance.now(); for (const [q, s, i] of lamps) { const f = (t + i * 210) % 760 - (s > 0 ? 380 : 0); q.visible = f >= 0 && f < 75 || f >= 130 && f < 205; if (q.visible) q.scale.setScalar((3 + q.getWorldPosition(P).distanceTo(cam.position) * .03) * (.45 + night.value * .55)); } }
+export const _cars = cars;
